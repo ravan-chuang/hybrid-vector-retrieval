@@ -64,7 +64,7 @@ def request_sender(opener, authorization, route):
         if delay > 0:
             time.sleep(delay)
         sent = time.perf_counter()
-        status = trace_id = result = error = None
+        status = trace_id = result = error = retry_after = None
         request = Request(base_url + endpoint, data=item["body"], method="POST",
                           headers={"Content-Type": "application/json",
                                    "Authorization": authorization})
@@ -84,6 +84,7 @@ def request_sender(opener, authorization, route):
             with exc:
                 status = exc.code
                 trace_id = exc.headers.get("X-Request-ID")
+                retry_after = exc.headers.get("Retry-After")
             error = f"HTTP {status}"
         except (OSError, HTTPException, ValueError, TypeError, KeyError) as exc:
             error = type(exc).__name__
@@ -91,7 +92,7 @@ def request_sender(opener, authorization, route):
         success = status == 200 and error is None
         return {
             "request_id": request_id, "trace_id": trace_id, "query_id": item["query_id"],
-            "status_code": status, "error": error, "success": success,
+            "status_code": status, "error": error, "success": success, "retry_after": retry_after,
             "top10": ids if success else None,
             "candidate_count": result.get("candidate_count") if success else None,
             "profile": {key: result.get(key) for key in PROFILE_KEYS} if success else None,
