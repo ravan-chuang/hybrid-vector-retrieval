@@ -108,6 +108,8 @@ jobs:
         run: python -m backend.scripts.reproduce_dev_small_bootstrap --check
       - name: Reproduce CPU8 staging acceptance metrics
         run: python -m backend.scripts.reproduce_cpu8_staging --check
+      - name: Reproduce staging admission metrics
+        run: python -m backend.scripts.reproduce_staging_admission --check
       - name: Verify the document and search lifecycle
         run: |
           python - <<'PY'

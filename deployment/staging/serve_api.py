@@ -71,25 +71,11 @@ async def serve_rerank(app, scope, receive, send, trace_id):
             rerank_cancellation.disconnected.reset(cancellation_token)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", required=True, type=int)
-    args = parser.parse_args()
-    expected = os.environ.get("STAGING_PROXY_TOKEN", "").encode()
-    if not expected:
-        parser.error("STAGING_PROXY_TOKEN is required")
-
-    from backend.api.main import app
-
-    telemetry_file = os.environ.get("STAGING_RERANK_TELEMETRY")
-    if telemetry_file:
-        from deployment.staging.telemetry import lifespan_with_telemetry
-
-        app.router.lifespan_context = lifespan_with_telemetry(
-            app.router.lifespan_context, Path(telemetry_file)
-        )
+def protect_app(app, expected, max_rerank_inflight=None):
+    inflight = 0
 
     async def protected_app(scope, receive, send):
+        nonlocal inflight
         if scope["type"] == "http":
             tokens = [
                 value for key, value in scope["headers"] if key == b"x-staging-proxy-token"
@@ -108,11 +94,60 @@ def main():
                     if len(ids) == 1 and REQUEST_ID.fullmatch(ids[0])
                     else None
                 )
-                await serve_rerank(app, scope, receive, send, trace_id)
+                # Uvicorn runs one event loop per worker. Check and increment
+                # together before awaiting the downstream application.
+                if max_rerank_inflight is not None and inflight >= max_rerank_inflight:
+                    rerank_trace.record("admission_rejected", trace_id, inflight=inflight)
+                    response = JSONResponse(
+                        {"detail": "Staging rerank capacity is busy."},
+                        status_code=503,
+                        headers={"Retry-After": "1"},
+                    )
+                    await response(scope, receive, send)
+                    return
+                inflight += 1
+                try:
+                    if max_rerank_inflight is not None:
+                        rerank_trace.record("admission_granted", trace_id, inflight=inflight)
+                    await serve_rerank(app, scope, receive, send, trace_id)
+                finally:
+                    inflight -= 1
                 return
         await app(scope, receive, send)
 
-    uvicorn.run(protected_app, host="127.0.0.1", port=args.port, proxy_headers=False)
+    return protected_app
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", required=True, type=int)
+    args = parser.parse_args()
+    expected = os.environ.get("STAGING_PROXY_TOKEN", "").encode()
+    if not expected:
+        parser.error("STAGING_PROXY_TOKEN is required")
+
+    raw_limit = os.environ.get("STAGING_RERANK_MAX_INFLIGHT")
+    if raw_limit is not None:
+        try:
+            limit = int(raw_limit)
+        except ValueError:
+            parser.error("STAGING_RERANK_MAX_INFLIGHT must be a positive integer")
+        if limit < 1:
+            parser.error("STAGING_RERANK_MAX_INFLIGHT must be a positive integer")
+    else:
+        limit = None
+
+    from backend.api.main import app
+
+    telemetry_file = os.environ.get("STAGING_RERANK_TELEMETRY")
+    if telemetry_file:
+        from deployment.staging.telemetry import lifespan_with_telemetry
+
+        app.router.lifespan_context = lifespan_with_telemetry(
+            app.router.lifespan_context, Path(telemetry_file)
+        )
+
+    uvicorn.run(protect_app(app, expected, limit), host="127.0.0.1", port=args.port, proxy_headers=False)
 
 
 if __name__ == "__main__":

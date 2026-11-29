@@ -38,6 +38,10 @@ The staging wrapper observes upstream connection loss after reading the rerank r
 
 ## Sample a staging load test
 
+For overload experiments, set `STAGING_RERANK_MAX_INFLIGHT` to a positive integer before starting the protected API wrapper. The limit counts in-flight POSTs across both rerank routes in each API worker. A verified gateway request that reaches the limit receives HTTP 503 with `Retry-After: 1` before candidate retrieval. The trace records an `admission_rejected` event. The limit is optional and the setting applies to the staging wrapper process.
+
+Count 503 responses as failed requests when evaluating the burst success rate. Compare 503 response latency, successful completions, and gateway 504s as separate measurements. See the [matched admission experiment](rerank-admission.md) for the recorded outcomes and replay commands. Retry tests need their own recorded arrival schedule.
+
 Set `STAGING_RERANK_TELEMETRY` to a writable, private JSONL path with an existing parent directory before starting the protected API wrapper. The API reports startup failure if it cannot open the file or write the first sample. The wrapper appends one sample per second with wall and Python performance-counter timestamps, the API process's cumulative CPU time and peak RSS, event-loop delay, and the waiting batch deque's depth, pair count and oldest item age. The inference lock flag describes the shared lock at the sample instant. A job already removed from the deque for batch formation or inference is outside the depth counter.
 
 On macOS the sampler also records Mach host CPU ticks, compressed pages and cumulative VM counters. Derive utilization and paging activity from differences between successive samples. Use a separate file per run. Match the same host monotonic clock to the load window and the existing request UUIDs to gateway and model traces. The telemetry file contains aggregate counters and timing.

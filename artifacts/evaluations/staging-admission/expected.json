@@ -1,0 +1,135 @@
+{
+  "request_count": 982,
+  "trials": {
+    "baseline-steady": {
+      "requests": 304,
+      "successes": 304,
+      "warmup_successes": 63,
+      "status_counts": {
+        "200": 304
+      },
+      "scheduled_p95_ms": 1365.968,
+      "admission_rejected": 0,
+      "rejection_http_p95_ms": null,
+      "peak_inflight_admitted": null,
+      "window_successes": 302
+    },
+    "bounded-steady": {
+      "requests": 304,
+      "successes": 304,
+      "warmup_successes": 63,
+      "status_counts": {
+        "200": 304
+      },
+      "scheduled_p95_ms": 1232.564,
+      "admission_rejected": 0,
+      "rejection_http_p95_ms": null,
+      "peak_inflight_admitted": 8,
+      "window_successes": 302
+    },
+    "baseline-burst-46-1": {
+      "requests": 46,
+      "successes": 38,
+      "warmup_successes": 0,
+      "status_counts": {
+        "200": 38,
+        "504": 8
+      },
+      "scheduled_p95_ms": 10075.473,
+      "admission_rejected": 0,
+      "rejection_http_p95_ms": null,
+      "peak_inflight_admitted": null
+    },
+    "baseline-burst-46-2": {
+      "requests": 46,
+      "successes": 43,
+      "warmup_successes": 0,
+      "status_counts": {
+        "200": 43,
+        "504": 3
+      },
+      "scheduled_p95_ms": 10050.307,
+      "admission_rejected": 0,
+      "rejection_http_p95_ms": null,
+      "peak_inflight_admitted": null
+    },
+    "bounded-burst-46-1": {
+      "requests": 46,
+      "successes": 32,
+      "warmup_successes": 0,
+      "status_counts": {
+        "503": 14,
+        "200": 32
+      },
+      "scheduled_p95_ms": 7846.01,
+      "admission_rejected": 14,
+      "rejection_http_p95_ms": 147.032,
+      "peak_inflight_admitted": 32
+    },
+    "bounded-burst-46-2": {
+      "requests": 46,
+      "successes": 32,
+      "warmup_successes": 0,
+      "status_counts": {
+        "200": 32,
+        "503": 14
+      },
+      "scheduled_p95_ms": 7643.068,
+      "admission_rejected": 14,
+      "rejection_http_p95_ms": 208.068,
+      "peak_inflight_admitted": 32
+    },
+    "bounded-burst-32-1": {
+      "requests": 32,
+      "successes": 32,
+      "warmup_successes": 0,
+      "status_counts": {
+        "200": 32
+      },
+      "scheduled_p95_ms": 7805.882,
+      "admission_rejected": 0,
+      "rejection_http_p95_ms": null,
+      "peak_inflight_admitted": 32
+    },
+    "bounded-burst-32-2": {
+      "requests": 32,
+      "successes": 32,
+      "warmup_successes": 0,
+      "status_counts": {
+        "200": 32
+      },
+      "scheduled_p95_ms": 7699.994,
+      "admission_rejected": 0,
+      "rejection_http_p95_ms": null,
+      "peak_inflight_admitted": 32
+    }
+  },
+  "rank_parity": {
+    "steady": {
+      "compared": 304,
+      "exact_order": 303,
+      "exact_set": 304
+    },
+    "burst-46-1": {
+      "compared": 26,
+      "exact_order": 26,
+      "exact_set": 26
+    },
+    "burst-46-2": {
+      "compared": 30,
+      "exact_order": 30,
+      "exact_set": 30
+    }
+  },
+  "history_by_trial": {
+    "baseline-steady": 367,
+    "bounded-steady": 367,
+    "baseline-burst-46-1": 38,
+    "baseline-burst-46-2": 43,
+    "bounded-burst-46-1": 32,
+    "bounded-burst-46-2": 32,
+    "bounded-burst-32-1": 32,
+    "bounded-burst-32-2": 32
+  },
+  "history_total": 943
+}
