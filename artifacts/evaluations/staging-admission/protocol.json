@@ -1,0 +1,82 @@
+{
+  "candidate_revision": "7d33ab540e6c50ebfd54f140b0b5a4c5c4059e3f",
+  "route": "batched",
+  "candidate_pool": "Full Union, lexical and dense top 50, ef_search 160, stopwords enabled",
+  "expected_corpus_rows": 8841823,
+  "bm25_version": "0.7.9",
+  "bm25_sha256": "03acbc8cfadf17cbcf016bae0f6370d5989aa0a8069e942d898302c575f5e02d",
+  "steady": {
+    "seconds": 120,
+    "warmup_seconds": 30,
+    "target_rps": 2.5,
+    "seeds": [
+      141025
+    ]
+  },
+  "burst": {
+    "requests": 46,
+    "repeats": 2,
+    "proposed_min_success_share": 0.95,
+    "max_new_inference_starts_after_504": 0
+  },
+  "steady_gate": {
+    "scheduled_p95_ms_max": 3000,
+    "failure_rate_max": 0.01,
+    "window_success_share_min": 0.95
+  },
+  "server": {
+    "cpu_threads": 8,
+    "workers": 1,
+    "device": "cpu",
+    "model_batch_size": 32,
+    "batch_policy": "pair",
+    "max_batch_requests": 4,
+    "max_batch_pairs": 512,
+    "max_queue_size": 128,
+    "formation_wait_ms": 5,
+    "batch_timeout_s": 10
+  },
+  "gateway_timeout_s": 10,
+  "client_timeout_s": 15,
+  "database_isolation": "Reuse isolated staging benchmark corpus. Search history uses a run-specific schema, scoped via connection search_path. Production and existing staging history are outside the run.",
+  "experiment": {
+    "profiles": {
+      "baseline": null,
+      "bounded": 32
+    },
+    "paired_bursts": {
+      "requests": 46,
+      "repeats": 2
+    },
+    "bounded_only_bursts": {
+      "requests": 32,
+      "repeats": 2
+    },
+    "gate": "Bounded steady passes existing gate without admission rejection. No gateway 504 in the bounded burst of 46. Admission-rejected requests carry Retry-After: 1 and have HTTP P95 <= 500 ms. Both 32-request bursts have at least 95% success. Search history matches successful requests.",
+    "success_accounting": "503s count as failures. Report successful HTTP responses separately from whether overload was communicated promptly.",
+    "ordering": "Baseline block then bounded block; both use one worker and eight CPU threads."
+  },
+  "recorded_date": "2026-11-24",
+  "query_pool_sha256": "a5e7d5b935f8a27bedafe5a19690a822589c3749b55fe89558291de62a897edf",
+  "raw_request_sha256": {
+    "baseline-steady.json": "04db349b6c4874d71507c5216530e47594d84aa268d8890364989e69e81affa3",
+    "bounded-steady.json": "cf8602175116c196f8464a0da72fb2fc16616d829789193908369e4f0530e215",
+    "baseline-burst-46-1.json": "e4665d1a06d42f921b115efe23d7db6ab5e8061e25558867a3bfae03f4c80563",
+    "baseline-burst-46-2.json": "2acae21753b0951b3cb2194c7da45552df39ae46c13d174fe77b35fc929fbeb5",
+    "bounded-burst-46-1.json": "4faeb817502744f02d109b26e6a8820926393b572fa78dc3860413c31b81801f",
+    "bounded-burst-46-2.json": "7d52f170924cab5a27f937f081179ba9d9f47e13277e8a4e2922b38a4bc5d6c8",
+    "bounded-burst-32-1.json": "f50798f298e5e3afc04fe079d7412c4fde28f322a473d480ef054459ca69c350",
+    "bounded-burst-32-2.json": "b2bbe969093d4d78692d85bd0d748c3217df7e657c1af382653a1270b11393b9"
+  },
+  "audit_source_sha256": {
+    "api-baseline.log": "1a2a251fd70affc5fc348d886a9e2a7909f05d77b98578a6fe0335d258f29063",
+    "api-bounded.log": "42bad21150e8fe5664168ac4e1bc5b628fef92a4b016215e02a570014c506ad9",
+    "gateway.log": "687a1ac01eb784ae35a197070da40f97eee12b9d6a3fa0b6d259b502d394fed8",
+    "timeline.jsonl": "20ae88a4bbe53e9077dd4398363ef73ee5084404129edaafd749e2d2d5dc38c0"
+  },
+  "refusal_gate": {
+    "retry_after_seconds": 1,
+    "http_p95_max_ms": 500
+  },
+  "observations_sha256": "1844f56fdd87587b7bd709aa10c9805f72e5100b3b66f740584b9384d9ff6859"
+}
