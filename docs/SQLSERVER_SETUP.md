@@ -374,7 +374,7 @@ The existing HybridRetrieval database is used for the
 interactive demo.
 
 Benchmark datasets should use a separate database,
-such as HybridRetrievalSciFact.
+such as HybridRetrievalFiQA.
 
 ## 12. Reproducibility Status
 

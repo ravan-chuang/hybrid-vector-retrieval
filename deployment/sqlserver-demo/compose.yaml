@@ -1,0 +1,26 @@
+services:
+  sqlserver:
+    image: hybrid-sqlserver2025-fts:test
+    platform: linux/amd64
+
+    build:
+      context: ../sqlserver-fts
+      dockerfile: Dockerfile
+
+    container_name: hybrid-sqlserver2025-demo-compose
+
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_PASSWORD:?Set MSSQL_PASSWORD}
+
+    ports:
+      - "127.0.0.1:14336:1433"
+
+    volumes:
+      - sqlserver_demo_data:/var/opt/mssql
+
+    restart: unless-stopped
+
+volumes:
+  sqlserver_demo_data:

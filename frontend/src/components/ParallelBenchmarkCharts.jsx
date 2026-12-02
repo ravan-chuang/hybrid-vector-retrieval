@@ -10,7 +10,7 @@ const SERIES = [
   { key: 'run2', label: 'v0.8.1 · Run 2', color: '#0d9488' },
 ]
 
-function Chart({ title, subtitle, rows, metric, speedup = false }) {
+function Chart({ title, subtitle, rows, speedup = false }) {
   const [hovered, setHovered] = React.useState(null)
 
   const series = speedup ? SERIES.slice(1) : SERIES

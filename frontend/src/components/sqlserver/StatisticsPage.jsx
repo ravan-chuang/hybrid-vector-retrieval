@@ -56,7 +56,34 @@ export default function StatisticsPage() {
   }
 
   useEffect(() => {
-    loadStatistics()
+    let active = true
+
+    async function initializeStatistics() {
+      try {
+        const [overviewData, historyData, auditData] =
+          await Promise.all([
+            sqlserverApi.getStatisticsOverview(),
+            sqlserverApi.getStatisticsHistory(20),
+            sqlserverApi.getStatisticsAudit(20),
+          ])
+
+        if (!active) return
+
+        setOverview(overviewData)
+        setHistory(historyData)
+        setAudit(auditData)
+      } catch (err) {
+        if (active) setError(err.message)
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    initializeStatistics()
+
+    return () => {
+      active = false
+    }
   }, [])
 
   return (

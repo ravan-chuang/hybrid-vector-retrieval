@@ -68,6 +68,8 @@ export default function DocumentsPage() {
       setHasNext(rows.length > PAGE_SIZE)
       setDocuments(rows.slice(0, PAGE_SIZE))
     } catch (err) {
+      setDocuments([])
+      setHasNext(false)
       setError(`Failed to load documents: ${err.message}`)
     } finally {
       setLoading(false)
@@ -75,8 +77,37 @@ export default function DocumentsPage() {
   }, [offset])
 
   useEffect(() => {
-    loadDocuments()
-  }, [loadDocuments])
+    let active = true
+
+    async function initializeDocuments() {
+      try {
+        const rows = await sqlserverApi.listDocuments(
+          PAGE_SIZE + 1,
+          offset,
+        )
+
+        if (!active) return
+
+        setHasNext(rows.length > PAGE_SIZE)
+        setDocuments(rows.slice(0, PAGE_SIZE))
+        setError('')
+      } catch (err) {
+        if (!active) return
+
+        setDocuments([])
+        setHasNext(false)
+        setError(`Failed to load documents: ${err.message}`)
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    initializeDocuments()
+
+    return () => {
+      active = false
+    }
+  }, [offset])
 
   function startCreate() {
     setEditingId(null)
@@ -176,7 +207,19 @@ export default function DocumentsPage() {
         </button>
       </div>
 
-      {error && <div className="error-banner">{error}</div>}
+      {error && <div className="error-banner" role="alert">{error}</div>}
+
+      {error.startsWith('Failed to load documents:') && (
+        <button
+          type="button"
+          className="document-retry-button"
+          onClick={loadDocuments}
+          disabled={loading}
+        >
+          Retry Loading
+        </button>
+      )}
+
       {notice && <div className="document-notice">{notice}</div>}
 
       {showForm && (
@@ -347,7 +390,7 @@ export default function DocumentsPage() {
         </table>
       </div>
 
-      {!loading && documents.length === 0 && (
+      {!loading && !error && documents.length === 0 && (
         <p className="empty-state">No documents on this page.</p>
       )}
 

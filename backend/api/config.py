@@ -6,7 +6,10 @@ MSSQL_DATABASE = os.getenv("MSSQL_DATABASE", "HybridRetrieval")
 MSSQL_USER = os.getenv("MSSQL_USER", "sa")
 
 # Model configuration
-MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
+MODEL_NAME = os.getenv(
+    "EMBEDDING_MODEL",
+    "sentence-transformers/all-MiniLM-L6-v2",
+)
 SEARCH_TABLE = "msmarco_full_documents"
 EMBEDDING_DIMENSION = 384
 

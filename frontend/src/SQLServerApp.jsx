@@ -114,8 +114,7 @@ export default function SQLServerApp() {
               SQL SERVER RETRIEVAL DASHBOARD
             </span>
             <h2 className="editorial-hero-title">
-              <span>Hybrid Search</span>
-              <span>with Native</span>
+              <span>Hybrid Search with Native</span>
               <em>SQL Server.</em>
             </h2>
             <p>
@@ -125,40 +124,50 @@ export default function SQLServerApp() {
             </p>
           </div>
 
-          <div className="hero-meta">
-            <span>Embedding model</span>
-            <strong>all-MiniLM-L6-v2</strong>
-            <span>384 dimensions · Exact cosine</span>
+          <div className="hero-meta retrieval-pipeline pipeline-horizontal">
+            <span className="pipeline-eyebrow">
+              RETRIEVAL PIPELINE
+            </span>
+
+            <div className="pipeline-horizontal-flow">
+              <div className="pipeline-query">
+                Query
+              </div>
+
+              <div className="pipeline-connector">→</div>
+
+              <div className="pipeline-branches">
+                <div className="pipeline-node">
+                  <strong>SQL Server FTS</strong>
+                  <span>Lexical</span>
+                </div>
+
+                <div className="pipeline-node">
+                  <strong>BGE Embedding</strong>
+                  <span>Vector</span>
+                </div>
+              </div>
+
+              <div className="pipeline-connector">→</div>
+
+              <div className="pipeline-fusion">
+                Weighted RRF
+              </div>
+
+              <div className="pipeline-connector">→</div>
+
+              <div className="pipeline-results">
+                Results
+              </div>
+            </div>
+
+            <div className="pipeline-model">
+              <span>EMBEDDING MODEL</span>
+              <strong>BAAI/bge-small-en-v1.5</strong>
+              <span>384 dimensions · Exact cosine</span>
+            </div>
           </div>
         </section>
-
-        <section className="stats-grid">
-          <article className="stat-card">
-            <span className="stat-label">DATABASE</span>
-            <strong>SQL Server 2025</strong>
-            <span className="stat-detail">Relational + Vector</span>
-          </article>
-
-          <article className="stat-card">
-            <span className="stat-label">VECTOR</span>
-            <strong>VECTOR(384)</strong>
-            <span className="stat-detail">Exact cosine distance</span>
-          </article>
-
-          <article className="stat-card">
-            <span className="stat-label">LEXICAL</span>
-            <strong>Native FTS</strong>
-            <span className="stat-detail">CONTAINSTABLE</span>
-          </article>
-
-          <article className="stat-card">
-            <span className="stat-label">FUSION</span>
-            <strong>Weighted RRF</strong>
-            <span className="stat-detail">Rank-based fusion</span>
-          </article>
-        </section>
-
-        {error && <div className="error-banner">{error}</div>}
 
         <section className="panel search-panel">
           <div className="section-heading">
@@ -225,11 +234,15 @@ export default function SQLServerApp() {
             {method === 'hybrid' &&
               'SQL Server FTS + Exact Vector → Weighted RRF'}
             {method === 'vector' &&
-              'MiniLM embeddings + SQL Server exact cosine distance'}
+              'BGE-small-en-v1.5 embeddings + SQL Server exact cosine distance'}
             {method === 'lexical' &&
               'SQL Server native Full-Text Search'}
           </div>
         </section>
+
+
+
+        {error && <div className="error-banner">{error}</div>}
 
         {result && (
           <>

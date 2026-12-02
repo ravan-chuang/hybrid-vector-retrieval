@@ -9,7 +9,7 @@ from sentence_transformers import SentenceTransformer
 ROOT = Path(__file__).resolve().parents[2]
 DATA_FILE = ROOT / "examples/sqlserver/demo_documents.json"
 
-MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
+MODEL_NAME = os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
 SOURCE = "sqlserver_demo_v1"
 
 
@@ -37,7 +37,7 @@ def main():
 
     conn = pyodbc.connect(
         "DRIVER={ODBC Driver 18 for SQL Server};"
-        f"SERVER={os.environ.get('MSSQL_SERVER', '127.0.0.1,14334')};"
+        f"SERVER={os.environ.get('MSSQL_SERVER', '127.0.0.1,14333')};"
         "DATABASE=HybridRetrieval;"
         "UID=sa;"
         f"PWD={password};"

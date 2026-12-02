@@ -12,12 +12,6 @@ export default function DocumentTags({ documentId, documentTitle }) {
   useEffect(() => {
     let active = true
 
-    setLoading(true)
-    setError('')
-    setNotice('')
-    setTags([])
-    setName('')
-
     sqlserverApi.listDocumentTags(documentId)
       .then((rows) => {
         if (active) setTags(rows)

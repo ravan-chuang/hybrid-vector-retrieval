@@ -90,3 +90,9 @@ artifacts/experiments/v081_parallel_search/tests/test_parallel_search
 # Frontend dependencies and build outputs
 node_modules/
 frontend/dist/
+
+# Public SQL Server frontend configuration template
+!frontend/.env.sqlserver.example
+
+# Additional local editor backups
+*.hero-backup

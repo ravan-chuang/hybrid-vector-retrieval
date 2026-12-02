@@ -522,3 +522,681 @@ body {
   background-color: #2563eb;
   color: #ffffff;
 }
+
+/* SQL SERVER DASHBOARD UNIFIED LAYOUT V1 */
+
+/* Shared layout */
+
+body {
+  background: #f8f9f7;
+}
+
+main {
+  width: min(1380px, calc(100% - 64px));
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Navigation */
+
+.sqlserver-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: min(1380px, calc(100% - 64px));
+  max-width: none;
+  margin: 22px auto 0;
+  padding: 0;
+}
+
+.sqlserver-navigation button {
+  min-height: 44px;
+  padding: 10px 20px;
+  border: 1px solid #dce2db;
+  border-radius: 11px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 14px;
+  font-weight: 600;
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease;
+}
+
+.sqlserver-navigation button:hover:not(.active) {
+  background: #f1f5f0;
+  border-color: #bfcbbd;
+}
+
+.sqlserver-navigation button.active {
+  background: #172033;
+  border-color: #172033;
+  color: #ffffff;
+}
+
+/* Search hero */
+
+.hero {
+  margin-top: 28px;
+  padding-top: 20px;
+  padding-bottom: 26px;
+}
+
+.hero h1 {
+  font-size: clamp(42px, 4.6vw, 68px);
+  line-height: 1.08;
+  letter-spacing: -0.055em;
+}
+
+.hero p {
+  line-height: 1.65;
+}
+
+/* Shared panels */
+
+.panel {
+  border: 1px solid #e0e6df;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 3px 18px rgba(15, 23, 42, 0.025);
+}
+
+.section-heading h3 {
+  color: #172033;
+  letter-spacing: -0.035em;
+}
+
+.section-heading p {
+  color: #64748b;
+}
+
+/* Shared form controls */
+
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+button:focus-visible {
+  outline: 2px solid #8ca68b;
+  outline-offset: 2px;
+}
+
+/* Shared selection */
+
+::selection {
+  background: #d7e8d3;
+  color: #172033;
+}
+
+::-moz-selection {
+  background: #d7e8d3;
+  color: #172033;
+}
+
+/* Responsive */
+
+@media (max-width: 900px) {
+  main {
+    width: calc(100% - 40px);
+  }
+
+  .sqlserver-navigation {
+    width: calc(100% - 40px);
+  }
+
+  .hero h1 {
+    font-size: clamp(38px, 6vw, 56px);
+  }
+}
+
+@media (max-width: 640px) {
+  main {
+    width: calc(100% - 28px);
+  }
+
+  .sqlserver-navigation {
+    width: calc(100% - 28px);
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .sqlserver-navigation button {
+    flex: 1;
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+
+  .hero {
+    margin-top: 16px;
+    padding-top: 12px;
+  }
+
+  .hero h1 {
+    font-size: clamp(34px, 9vw, 46px);
+  }
+}
+
+/* SQL SERVER SEARCH LAYOUT FIX V2 */
+
+/* Consistent page alignment */
+.sqlserver-navigation,
+main {
+  width: min(1380px, calc(100% - 64px));
+  max-width: none;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Search hero: target the actual h2 */
+main > .hero {
+  margin-top: 0;
+  padding: 34px 4px 28px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 40px;
+}
+
+main > .hero > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+
+main > .hero h2.editorial-hero-title {
+  max-width: 760px;
+  margin: 14px 0 20px;
+  font-size: clamp(38px, 4vw, 58px);
+  line-height: 1.07;
+  letter-spacing: -0.055em;
+}
+
+main > .hero h2.editorial-hero-title span,
+main > .hero h2.editorial-hero-title em {
+  display: block;
+}
+
+main > .hero p {
+  max-width: 700px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+main > .hero .hero-meta {
+  min-width: 240px;
+  margin-bottom: 4px;
+}
+
+/* Four technical cards, four columns */
+main > .stats-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+main > .stats-grid .stat-card {
+  padding: 20px 22px;
+}
+
+main > .stats-grid .stat-card strong {
+  font-size: clamp(17px, 1.8vw, 22px);
+}
+
+/* Search panel spacing */
+main > .search-panel {
+  margin-top: 18px;
+}
+
+/* Tablet */
+@media (max-width: 980px) {
+  main > .hero {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 22px;
+    padding-top: 28px;
+  }
+
+  main > .hero .hero-meta {
+    width: 100%;
+    min-width: 0;
+    border-left: 0;
+    border-top: 1px solid #e2e8f0;
+    padding: 16px 0 0;
+  }
+
+  main > .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Mobile */
+@media (max-width: 640px) {
+  .sqlserver-navigation,
+  main {
+    width: calc(100% - 28px);
+  }
+
+  main > .hero {
+    padding: 24px 0;
+  }
+
+  main > .hero h2.editorial-hero-title {
+    font-size: clamp(32px, 8vw, 44px);
+  }
+
+  main > .stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* SQL SERVER SEARCH PANEL ORDER V3 */
+
+main > .hero {
+  padding-bottom: 22px;
+}
+
+main > .search-panel {
+  margin-top: 0;
+  margin-bottom: 18px;
+}
+
+main > .stats-grid {
+  margin-top: 0;
+  margin-bottom: 22px;
+}
+
+
+/* SQL Server Hero — Balanced Two-Column Layout */
+
+@media (min-width: 981px) {
+  main > .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.75fr);
+    align-items: center;
+    gap: 48px;
+    padding-top: 28px;
+    padding-bottom: 28px;
+  }
+
+  main > .hero > div:first-child {
+    min-width: 0;
+  }
+
+  main > .hero .hero-meta {
+    align-self: center;
+    min-width: 0;
+    width: auto;
+    padding: 28px;
+    border: 1px solid #dfe5dc;
+    border-radius: 18px;
+    background: #ffffff;
+    box-shadow: 0 6px 24px rgba(15, 23, 42, 0.035);
+    gap: 12px;
+  }
+
+  main > .hero .hero-meta strong {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  main > .hero .hero-meta span {
+    font-size: 13px;
+    line-height: 1.6;
+  }
+}
+
+@media (max-width: 980px) {
+  main > .hero {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  main > .hero .hero-meta {
+    width: auto;
+  }
+}
+
+
+/* SQL SERVER RETRIEVAL PIPELINE */
+
+main > .hero .retrieval-pipeline {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.retrieval-pipeline .pipeline-eyebrow {
+  color: #52644f;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  margin-bottom: 8px;
+}
+
+.pipeline-query,
+.pipeline-fusion,
+.pipeline-results {
+  text-align: center;
+  border-radius: 10px;
+  padding: 11px 14px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pipeline-query {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #dbe3ec;
+}
+
+.pipeline-arrow {
+  text-align: center;
+  color: #81927e;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.pipeline-branches {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pipeline-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 8px;
+  border: 1px solid #dce5da;
+  border-radius: 10px;
+  background: #f8faf7;
+}
+
+main > .hero .pipeline-node strong {
+  color: #344833;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+main > .hero .pipeline-node span {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.pipeline-fusion {
+  background: #52644f;
+  color: #ffffff;
+}
+
+.pipeline-results {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #dbe3ec;
+}
+
+.pipeline-model {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 16px;
+  margin-top: 8px;
+  border-top: 1px solid #e2e8f0;
+}
+
+main > .hero .pipeline-model > span:first-child {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #64748b;
+}
+
+main > .hero .pipeline-model strong {
+  font-size: 13px;
+  color: #0f172a;
+}
+
+@media (max-width: 420px) {
+  .pipeline-branches {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* =========================================================
+   SQL SERVER HERO + HORIZONTAL PIPELINE V6
+   ========================================================= */
+
+@media (min-width: 981px) {
+  main > .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 22px;
+    padding-top: 24px;
+    padding-bottom: 20px;
+  }
+
+  main > .hero > div:first-child {
+    padding-top: 0;
+  }
+
+  main > .hero h2.editorial-hero-title {
+    font-size: clamp(36px, 4vw, 52px);
+    line-height: 1.08;
+    margin-top: 12px;
+    margin-bottom: 14px;
+  }
+
+  main > .hero h2.editorial-hero-title span,
+  main > .hero h2.editorial-hero-title em {
+    display: inline;
+  }
+
+  main > .hero h2.editorial-hero-title span::after {
+    content: " ";
+    white-space: pre;
+  }
+
+  main > .hero p {
+    max-width: 900px;
+    margin-bottom: 0;
+  }
+}
+
+main > .hero .pipeline-horizontal {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 24px;
+  border: 1px solid #dce4d9;
+  border-radius: 18px;
+  background: #fff;
+}
+
+main > .hero .pipeline-horizontal-flow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+main > .hero .pipeline-horizontal-flow .pipeline-query,
+main > .hero .pipeline-horizontal-flow .pipeline-fusion,
+main > .hero .pipeline-horizontal-flow .pipeline-results {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: 14px 10px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+main > .hero .pipeline-horizontal-flow .pipeline-branches {
+  flex: 2 1 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+main > .hero .pipeline-horizontal-flow .pipeline-node {
+  min-width: 0;
+  padding: 10px 8px;
+  text-align: center;
+}
+
+main > .hero .pipeline-horizontal-flow .pipeline-node strong {
+  font-size: 12px;
+}
+
+main > .hero .pipeline-horizontal-flow .pipeline-node span {
+  font-size: 11px;
+}
+
+main > .hero .pipeline-connector {
+  flex: 0 0 auto;
+  color: #71856e;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+main > .hero .pipeline-horizontal .pipeline-model {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 0;
+  padding-top: 12px;
+}
+
+main > .hero .pipeline-horizontal .pipeline-model strong {
+  font-size: 12px;
+}
+
+@media (max-width: 980px) {
+  main > .hero .pipeline-horizontal {
+    width: 100%;
+    padding: 18px;
+  }
+
+  main > .hero .pipeline-horizontal-flow {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  main > .hero .pipeline-horizontal-flow .pipeline-branches {
+    flex-basis: 100%;
+    order: 3;
+  }
+
+  main > .hero .pipeline-horizontal-flow .pipeline-fusion {
+    order: 5;
+  }
+
+  main > .hero .pipeline-horizontal-flow .pipeline-results {
+    order: 7;
+  }
+
+  main > .hero .pipeline-horizontal-flow .pipeline-connector {
+    display: none;
+  }
+}
+
+
+/* SQL SERVER HERO TYPOGRAPHY V7 */
+
+@media (min-width: 981px) {
+  main > .hero h2.editorial-hero-title {
+    font-size: clamp(52px, 5.4vw, 76px);
+    line-height: 1.02;
+    letter-spacing: -0.045em;
+    max-width: 100%;
+    margin-top: 14px;
+    margin-bottom: 20px;
+  }
+
+  main > .hero > div:first-child {
+    width: 100%;
+    min-width: 0;
+  }
+
+  main > .hero p {
+    max-width: 1100px;
+    font-size: 17px;
+    line-height: 1.65;
+  }
+}
+
+
+/* SQL SERVER HERO WIDE TITLE V8 */
+
+@media (min-width: 981px) {
+  main > .hero h2.editorial-hero-title {
+    width: 100%;
+    max-width: none;
+    font-size: clamp(48px, 5vw, 72px);
+    line-height: 1.08;
+    letter-spacing: -0.045em;
+  }
+
+  /* Combine the first two title segments into one line. */
+  main > .hero h2.editorial-hero-title span {
+    display: inline;
+  }
+
+  main > .hero h2.editorial-hero-title span::after {
+    content: " ";
+    white-space: pre;
+  }
+
+  /* Keep SQL Server on its own line. */
+  main > .hero h2.editorial-hero-title em {
+    display: block;
+    width: fit-content;
+    margin-top: 4px;
+  }
+}
+
+
+/* SQL SERVER HERO TITLE TWO-LINE FIX V9 */
+
+@media (min-width: 981px) {
+  main > .hero h2.editorial-hero-title {
+    width: 100%;
+    max-width: none;
+    font-size: clamp(40px, 4.5vw, 64px);
+    line-height: 1.08;
+    letter-spacing: -0.045em;
+  }
+
+  main > .hero h2.editorial-hero-title span {
+    display: block;
+    white-space: nowrap;
+  }
+
+  main > .hero h2.editorial-hero-title span::after {
+    content: none;
+  }
+
+  main > .hero h2.editorial-hero-title em {
+    display: block;
+    margin-top: 6px;
+  }
+}

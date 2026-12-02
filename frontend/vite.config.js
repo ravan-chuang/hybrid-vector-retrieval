@@ -1,22 +1,28 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    proxy: {
-      '/search': {
-        target: 'http://127.0.0.1:8001',
+export default defineConfig(() => {
+  const target =
+    process.env.VITE_SQLSERVER_PROXY_TARGET ||
+    'http://127.0.0.1:8001'
+
+  const proxy = Object.fromEntries(
+    ['/search', '/documents', '/statistics'].map((path) => [
+      path,
+      {
+        target,
         changeOrigin: true,
       },
-      '/documents': {
-        target: 'http://127.0.0.1:8001',
-        changeOrigin: true,
-      },
-      '/statistics': {
-        target: 'http://127.0.0.1:8001',
-        changeOrigin: true,
-      },
+    ]),
+  )
+
+  return {
+    plugins: [react()],
+    server: {
+      proxy,
     },
-  },
+    preview: {
+      proxy,
+    },
+  }
 })

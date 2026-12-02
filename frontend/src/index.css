@@ -20,6 +20,11 @@ body {
 }
 
 ::selection {
-  background: #334155;
-  color: white;
+  background: #bfdbfe;
+  color: #0f172a;
+}
+
+::-moz-selection {
+  background: #bfdbfe;
+  color: #0f172a;
 }
