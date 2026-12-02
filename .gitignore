@@ -82,3 +82,11 @@ artifacts/evaluations/**/environment/environment.json
 
 # Parallel BM25 test executable
 artifacts/experiments/v081_parallel_search/tests/test_parallel_search
+
+# SQL Server local development
+.venv-sqlserver/
+*.deb
+
+# Frontend dependencies and build outputs
+node_modules/
+frontend/dist/

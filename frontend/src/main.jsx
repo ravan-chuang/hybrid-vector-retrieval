@@ -1,10 +1,14 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import './index.css'
+import React from 'react'
+import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
+import SQLServerApp from './SQLServerApp.jsx'
+import './index.css'
 
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+const isSQLServer =
+  import.meta.env.VITE_BACKEND === 'sqlserver'
+
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    {isSQLServer ? <SQLServerApp /> : <App />}
+  </React.StrictMode>,
 )

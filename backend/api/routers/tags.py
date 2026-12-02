@@ -1,13 +1,25 @@
+import logging
+
 from fastapi import APIRouter, HTTPException
 
 from backend.api import runtime
-from backend.api.schemas.tags import (
-    TagCreate,
-    TagResponse,
-)
+from backend.api.schemas.tags import TagCreate, TagResponse
 
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+
+def _get_pool():
+    pool = runtime.get_db_pool()
+
+    if pool is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection pool is not ready.",
+        )
+
+    return pool
 
 
 @router.post(
@@ -19,14 +31,7 @@ def add_document_tag(
     document_id: int,
     request: TagCreate,
 ):
-    db_pool = runtime.get_db_pool()
-
-    if db_pool is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Database connection pool is not ready.",
-        )
-
+    pool = _get_pool()
     tag_name = request.name.strip()
 
     if not tag_name:
@@ -36,14 +41,15 @@ def add_document_tag(
         )
 
     try:
-        with db_pool.connection() as conn:
+        with pool.connection() as conn:
             with conn.cursor() as cur:
-                # Ensure the document exists.
+                # Lock the document to prevent concurrent deletion
+                # while creating its tag association.
                 cur.execute(
                     """
-                    SELECT 1
-                    FROM documents
-                    WHERE document_id = %s
+                    SELECT document_id
+                    FROM dbo.documents WITH (UPDLOCK, HOLDLOCK)
+                    WHERE document_id = ?
                     """,
                     (document_id,),
                 )
@@ -54,32 +60,57 @@ def add_document_tag(
                         detail="Document not found.",
                     )
 
-                # Reuse an existing tag or create a new one.
+                # Lock the matching key or key range.
+                # The UNIQUE constraint on tags.name supports this.
                 cur.execute(
                     """
-                    INSERT INTO tags (name)
-                    VALUES (%s)
-                    ON CONFLICT (name)
-                    DO UPDATE SET name = EXCLUDED.name
-                    RETURNING tag_id, name
+                    SELECT tag_id, name
+                    FROM dbo.tags WITH (UPDLOCK, HOLDLOCK)
+                    WHERE name = ?
                     """,
                     (tag_name,),
                 )
 
-                tag_id, name = cur.fetchone()
+                row = cur.fetchone()
 
-                # Create the many-to-many association.
+                if row is None:
+                    cur.execute(
+                        """
+                        INSERT INTO dbo.tags (name)
+                        OUTPUT INSERTED.tag_id, INSERTED.name
+                        VALUES (?)
+                        """,
+                        (tag_name,),
+                    )
+
+                    tag_id, name = cur.fetchone()
+
+                else:
+                    tag_id, name = row
+
+                # Avoid duplicate document-tag associations.
                 cur.execute(
                     """
-                    INSERT INTO document_tags (
-                        document_id,
-                        tag_id
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM dbo.document_tags WITH (UPDLOCK, HOLDLOCK)
+                        WHERE document_id = ?
+                          AND tag_id = ?
                     )
-                    VALUES (%s, %s)
-                    ON CONFLICT (document_id, tag_id)
-                    DO NOTHING
+                    BEGIN
+                        INSERT INTO dbo.document_tags (
+                            document_id,
+                            tag_id
+                        )
+                        VALUES (?, ?)
+                    END
                     """,
-                    (document_id, tag_id),
+                    (
+                        document_id,
+                        tag_id,
+                        document_id,
+                        tag_id,
+                    ),
                 )
 
         return TagResponse(
@@ -90,10 +121,11 @@ def add_document_tag(
     except HTTPException:
         raise
 
-    except Exception as exc:
+    except Exception:
+        logger.exception("Failed to add document tag")
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to add tag: {exc}",
+            detail="Failed to add document tag.",
         )
 
 
@@ -103,22 +135,16 @@ def add_document_tag(
     tags=["Tags"],
 )
 def list_document_tags(document_id: int):
-    db_pool = runtime.get_db_pool()
-
-    if db_pool is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Database connection pool is not ready.",
-        )
+    pool = _get_pool()
 
     try:
-        with db_pool.connection() as conn:
+        with pool.connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
                     SELECT 1
-                    FROM documents
-                    WHERE document_id = %s
+                    FROM dbo.documents
+                    WHERE document_id = ?
                     """,
                     (document_id,),
                 )
@@ -134,10 +160,10 @@ def list_document_tags(document_id: int):
                     SELECT
                         t.tag_id,
                         t.name
-                    FROM tags AS t
-                    JOIN document_tags AS dt
+                    FROM dbo.tags AS t
+                    INNER JOIN dbo.document_tags AS dt
                         ON dt.tag_id = t.tag_id
-                    WHERE dt.document_id = %s
+                    WHERE dt.document_id = ?
                     ORDER BY t.name
                     """,
                     (document_id,),
@@ -146,20 +172,18 @@ def list_document_tags(document_id: int):
                 rows = cur.fetchall()
 
         return [
-            TagResponse(
-                tag_id=tag_id,
-                name=name,
-            )
-            for tag_id, name in rows
+            TagResponse(tag_id=row[0], name=row[1])
+            for row in rows
         ]
 
     except HTTPException:
         raise
 
-    except Exception as exc:
+    except Exception:
+        logger.exception("Failed to list document tags")
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to load tags: {exc}",
+            detail="Failed to load document tags.",
         )
 
 
@@ -171,30 +195,23 @@ def remove_document_tag(
     document_id: int,
     tag_id: int,
 ):
-    db_pool = runtime.get_db_pool()
-
-    if db_pool is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Database connection pool is not ready.",
-        )
+    pool = _get_pool()
 
     try:
-        with db_pool.connection() as conn:
+        with pool.connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    DELETE FROM document_tags
-                    WHERE document_id = %s
-                      AND tag_id = %s
-                    RETURNING document_id
+                    DELETE FROM dbo.document_tags
+                    WHERE document_id = ?
+                      AND tag_id = ?
                     """,
                     (document_id, tag_id),
                 )
 
-                deleted = cur.fetchone()
+                deleted = cur.rowcount
 
-                if deleted is None:
+                if deleted == 0:
                     raise HTTPException(
                         status_code=404,
                         detail="Document-tag association not found.",
@@ -209,8 +226,9 @@ def remove_document_tag(
     except HTTPException:
         raise
 
-    except Exception as exc:
+    except Exception:
+        logger.exception("Failed to remove document tag")
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to remove tag: {exc}",
+            detail="Failed to remove document tag.",
         )

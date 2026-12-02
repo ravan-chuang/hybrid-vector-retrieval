@@ -12,6 +12,60 @@ from backend.api.services.embedding import vector_to_pg
 router = APIRouter()
 
 
+def _get_pool():
+    pool = runtime.get_db_pool()
+    if pool is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection pool is not ready.",
+        )
+    return pool
+
+
+def _encode_content(content: str) -> str:
+    model = runtime.get_model()
+    if model is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Embedding model is not ready.",
+        )
+
+    embedding = model.encode(
+        content,
+        normalize_embeddings=True,
+        show_progress_bar=False,
+    )
+    return vector_to_pg(embedding)
+
+
+def _response(row):
+    return DocumentResponse(
+        document_id=row[0],
+        title=row[1],
+        content=row[2] or "",
+        author=row[3],
+        source=row[4],
+        publication_year=row[5],
+        created_at=row[6].isoformat(),
+    )
+
+
+_DOCUMENT_SELECT = """
+SELECT
+    d.document_id,
+    d.title,
+    c.content,
+    d.author,
+    d.source,
+    d.publication_year,
+    d.created_at
+FROM dbo.documents AS d
+LEFT JOIN dbo.document_chunks AS c
+    ON c.document_id = d.document_id
+   AND c.chunk_index = 0
+"""
+
+
 @router.post(
     "/documents",
     response_model=DocumentResponse,
@@ -19,73 +73,50 @@ router = APIRouter()
     tags=["Documents"],
 )
 def create_document(request: DocumentCreate):
-    model = runtime.get_model()
-    db_pool = runtime.get_db_pool()
+    pool = _get_pool()
+    vector = _encode_content(request.content)
 
-    if model is None or db_pool is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Service is not ready.",
-        )
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            # OUTPUT INSERTED returns the generated identity and timestamp.
+            cur.execute(
+                """
+                SET NOCOUNT ON;
 
-    embedding = model.encode(
-        request.content,
-        normalize_embeddings=True,
-        show_progress_bar=False,
-    )
-
-    vector = vector_to_pg(embedding)
-
-    try:
-        # Both INSERTs are in one transaction.
-        with db_pool.connection() as conn:
-            with conn.cursor() as cur:
-
-                cur.execute(
-                    """
-                    INSERT INTO documents (
-                        title,
-                        author,
-                        source,
-                        publication_year
-                    )
-                    VALUES (%s, %s, %s, %s)
-                    RETURNING
-                        document_id,
-                        created_at
-                    """,
-                    (
-                        request.title,
-                        request.author,
-                        request.source,
-                        request.publication_year,
-                    ),
+                INSERT INTO dbo.documents (
+                    title,
+                    author,
+                    source,
+                    publication_year
                 )
+                VALUES (?, ?, ?, ?);
 
-                document_id, created_at = cur.fetchone()
+                SELECT document_id, created_at
+                FROM dbo.documents
+                WHERE document_id = CAST(SCOPE_IDENTITY() AS BIGINT);
+                """,
+                (
+                    request.title,
+                    request.author,
+                    request.source,
+                    request.publication_year,
+                ),
+            )
 
-                cur.execute(
-                    """
-                    INSERT INTO document_chunks (
-                        document_id,
-                        chunk_index,
-                        content,
-                        embedding
-                    )
-                    VALUES (%s, 0, %s, %s::vector)
-                    """,
-                    (
-                        document_id,
-                        request.content,
-                        vector,
-                    ),
+            document_id, created_at = cur.fetchone()
+
+            cur.execute(
+                """
+                INSERT INTO dbo.document_chunks (
+                    document_id,
+                    chunk_index,
+                    content,
+                    embedding
                 )
-
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to create document: {exc}",
-        )
+                VALUES (?, 0, ?, CAST(CAST(? AS VARCHAR(MAX)) AS VECTOR(384)))
+                """,
+                (document_id, request.content, vector),
+            )
 
     return DocumentResponse(
         document_id=document_id,
@@ -97,63 +128,32 @@ def create_document(request: DocumentCreate):
         created_at=created_at.isoformat(),
     )
 
+
 @router.get(
     "/documents",
     response_model=list[DocumentResponse],
     tags=["Documents"],
 )
-def list_documents(
-    limit: int = 20,
-    offset: int = 0,
-):
-    db_pool = runtime.get_db_pool()
-
-    if db_pool is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Database connection pool is not ready.",
-        )
+def list_documents(limit: int = 20, offset: int = 0):
+    pool = _get_pool()
 
     limit = max(1, min(limit, 100))
     offset = max(0, offset)
 
-    with db_pool.connection() as conn:
+    with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """
-                SELECT
-                    d.document_id,
-                    d.title,
-                    c.content,
-                    d.author,
-                    d.source,
-                    d.publication_year,
-                    d.created_at
-                FROM documents AS d
-                LEFT JOIN document_chunks AS c
-                  ON c.document_id = d.document_id
-                 AND c.chunk_index = 0
+                _DOCUMENT_SELECT
+                + """
                 ORDER BY d.document_id DESC
-                LIMIT %s
-                OFFSET %s
+                OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
                 """,
-                (limit, offset),
+                (offset, limit),
             )
-
             rows = cur.fetchall()
 
-    return [
-        DocumentResponse(
-            document_id=row[0],
-            title=row[1],
-            content=row[2] or "",
-            author=row[3],
-            source=row[4],
-            publication_year=row[5],
-            created_at=row[6].isoformat(),
-        )
-        for row in rows
-    ]
+    return [_response(row) for row in rows]
+
 
 @router.get(
     "/documents/{document_id}",
@@ -161,35 +161,17 @@ def list_documents(
     tags=["Documents"],
 )
 def get_document(document_id: int):
-    db_pool = runtime.get_db_pool()
+    pool = _get_pool()
 
-    if db_pool is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Database connection pool is not ready.",
-        )
-
-    with db_pool.connection() as conn:
+    with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """
-                SELECT
-                    d.document_id,
-                    d.title,
-                    c.content,
-                    d.author,
-                    d.source,
-                    d.publication_year,
-                    d.created_at
-                FROM documents AS d
-                LEFT JOIN document_chunks AS c
-                  ON c.document_id = d.document_id
-                 AND c.chunk_index = 0
-                WHERE d.document_id = %s
+                _DOCUMENT_SELECT
+                + """
+                WHERE d.document_id = ?
                 """,
                 (document_id,),
             )
-
             row = cur.fetchone()
 
     if row is None:
@@ -198,100 +180,116 @@ def get_document(document_id: int):
             detail="Document not found.",
         )
 
-    return DocumentResponse(
-        document_id=row[0],
-        title=row[1],
-        content=row[2] or "",
-        author=row[3],
-        source=row[4],
-        publication_year=row[5],
-        created_at=row[6].isoformat(),
-    )
+    return _response(row)
+
 
 @router.put(
     "/documents/{document_id}",
     response_model=DocumentResponse,
     tags=["Documents"],
 )
-def update_document(
-    document_id: int,
-    request: DocumentUpdate,
-):
-    model = runtime.get_model()
-    db_pool = runtime.get_db_pool()
+def update_document(document_id: int, request: DocumentUpdate):
+    pool = _get_pool()
 
-    if model is None or db_pool is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Service is not ready.",
-        )
-
+    # Generate embeddings before opening a database transaction.
     vector = None
     if request.content is not None:
-        embedding = model.encode(
-            request.content,
-            normalize_embeddings=True,
-            show_progress_bar=False,
-        )
-        vector = vector_to_pg(embedding)
+        vector = _encode_content(request.content)
 
-    with db_pool.connection() as conn:
+    with pool.connection() as conn:
         with conn.cursor() as cur:
-            # Serialize changes to the document and its first chunk.
+            # UPDLOCK serializes concurrent updates to this document.
             cur.execute(
                 """
-                SELECT title, author, source, publication_year, created_at
-                FROM documents
-                WHERE document_id = %s
-                FOR UPDATE
+                SELECT
+                    title,
+                    author,
+                    source,
+                    publication_year,
+                    created_at
+                FROM dbo.documents WITH (UPDLOCK, ROWLOCK)
+                WHERE document_id = ?
                 """,
                 (document_id,),
             )
+
             row = cur.fetchone()
+
             if row is None:
-                raise HTTPException(status_code=404, detail="Document not found.")
+                raise HTTPException(
+                    status_code=404,
+                    detail="Document not found.",
+                )
 
             title, author, source, year, created_at = row
+
             if request.title is not None:
                 title = request.title
 
             fields = request.model_fields_set
+
             if "author" in fields:
                 author = request.author
+
             if "source" in fields:
                 source = request.source
+
             if "publication_year" in fields:
                 year = request.publication_year
 
             cur.execute(
                 """
-                UPDATE documents
-                SET title = %s, author = %s, source = %s, publication_year = %s
-                WHERE document_id = %s
+                UPDATE dbo.documents
+                SET
+                    title = ?,
+                    author = ?,
+                    source = ?,
+                    publication_year = ?
+                WHERE document_id = ?
                 """,
                 (title, author, source, year, document_id),
             )
 
-            content = request.content
-            if content is not None:
+            if request.content is not None:
                 cur.execute(
                     """
-                    INSERT INTO document_chunks
-                        (document_id, chunk_index, content, embedding)
-                    VALUES (%s, 0, %s, %s::vector)
-                    ON CONFLICT (document_id, chunk_index) DO UPDATE
-                    SET content = EXCLUDED.content, embedding = EXCLUDED.embedding
+                    UPDATE dbo.document_chunks
+                    SET
+                        content = ?,
+                        embedding = CAST(CAST(? AS VARCHAR(MAX)) AS VECTOR(384))
+                    WHERE document_id = ?
+                      AND chunk_index = 0
                     """,
-                    (document_id, content, vector),
+                    (request.content, vector, document_id),
                 )
+
+                if cur.rowcount == 0:
+                    cur.execute(
+                        """
+                        INSERT INTO dbo.document_chunks (
+                            document_id,
+                            chunk_index,
+                            content,
+                            embedding
+                        )
+                        VALUES (?, 0, ?, CAST(CAST(? AS VARCHAR(MAX)) AS VECTOR(384)))
+                        """,
+                        (document_id, request.content, vector),
+                    )
+
+                content = request.content
+
             else:
                 cur.execute(
                     """
-                    SELECT content FROM document_chunks
-                    WHERE document_id = %s AND chunk_index = 0
+                    SELECT content
+                    FROM dbo.document_chunks
+                    WHERE document_id = ?
+                      AND chunk_index = 0
                     """,
                     (document_id,),
                 )
+
                 chunk = cur.fetchone()
                 content = chunk[0] if chunk else ""
 
@@ -305,33 +303,27 @@ def update_document(
         created_at=created_at.isoformat(),
     )
 
+
 @router.delete(
     "/documents/{document_id}",
     tags=["Documents"],
 )
 def delete_document(document_id: int):
-    db_pool = runtime.get_db_pool()
+    pool = _get_pool()
 
-    if db_pool is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Database connection pool is not ready.",
-        )
-
-    with db_pool.connection() as conn:
+    with pool.connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                DELETE FROM documents
-                WHERE document_id = %s
-                RETURNING document_id
+                DELETE FROM dbo.documents
+                WHERE document_id = ?
                 """,
                 (document_id,),
             )
 
-            deleted = cur.fetchone()
+            deleted = cur.rowcount
 
-    if deleted is None:
+    if deleted == 0:
         raise HTTPException(
             status_code=404,
             detail="Document not found.",
@@ -341,4 +333,3 @@ def delete_document(document_id: int):
         "deleted": True,
         "document_id": document_id,
     }
-
