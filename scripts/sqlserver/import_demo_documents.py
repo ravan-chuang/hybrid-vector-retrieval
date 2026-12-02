@@ -7,7 +7,7 @@ from sentence_transformers import SentenceTransformer
 
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA_FILE = ROOT / "data/sqlserver/demo_documents.json"
+DATA_FILE = ROOT / "examples/sqlserver/demo_documents.json"
 
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 SOURCE = "sqlserver_demo_v1"
