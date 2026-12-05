@@ -1,214 +1,165 @@
 # Hybrid Vector Retrieval — SQL Server 2025
 
-**A full-stack hybrid search system combining SQL Server 2025 Full-Text Search, native `VECTOR(384)`, BGE embeddings, and weighted Reciprocal Rank Fusion (RRF).**
+A full-stack hybrid search system combining SQL Server 2025 Full-Text Search, native `VECTOR(384)`, BGE embeddings, and weighted Reciprocal Rank Fusion (RRF).
 
-[![SQL Server](https://img.shields.io/badge/SQL%20Server-2025-CC2927)](https://www.microsoft.com/sql-server)
-[![Python](https://img.shields.io/badge/Python-3.12%20%7C%203.13-3776AB)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/API-FastAPI-009688)](https://fastapi.tiangolo.com/)
-[![React](https://img.shields.io/badge/UI-React%20%2B%20Vite-61DAFB)](https://react.dev/)
+[![SQL Server](https://img.shields.io/badge/SQL%20Server-2025-CC2927)](https://www.microsoft.com/sql-server) [![Python](https://img.shields.io/badge/Python-3.12%20%7C%203.13-3776AB)](https://www.python.org/) [![FastAPI](https://img.shields.io/badge/API-FastAPI-009688)](https://fastapi.tiangolo.com/) [![React](https://img.shields.io/badge/UI-React%20%2B%20Vite-61DAFB)](https://react.dev/)
 
-> **Status — December 2026:** The SQL Server implementation, 30-document BGE demo, local deployment checks, and React build/tests have been validated on the development machine. Independent installation on another computer and production readiness have **not** been verified. This implementation is maintained on the [`feature/sqlserver-migration`](https://github.com/ravan-chuang/hybrid-vector-retrieval/tree/feature/sqlserver-migration) branch.
+> **Status — December 6, 2026:** Academic release candidate. The local demo, document lifecycle, embedding consistency, frontend checks and isolated SQL Server image startup have been validated. Independent cross-machine deployment and production readiness have not been established.
 
 ## Contents
 
 - [Overview](#overview)
-- [Features](#features)
 - [Architecture](#architecture)
 - [Database design](#database-design)
 - [Retrieval methods](#retrieval-methods)
 - [FiQA benchmark](#fiqa-benchmark)
-- [Quick start: SQL Server demo](#quick-start-sql-server-demo)
+- [Quick start](#quick-start)
 - [API reference](#api-reference)
 - [Testing and verification](#testing-and-verification)
+- [Deployment reproducibility](#deployment-reproducibility)
 - [Repository layout](#repository-layout)
-- [Limitations](#limitations)
-- [Future work](#future-work)
+- [Limitations and future work](#limitations-and-future-work)
 - [License and acknowledgments](#license-and-acknowledgments)
 
 ## Overview
 
-Traditional keyword search can miss semantically related documents, while dense retrieval may underweight exact terminology. This project explores both approaches in a **single SQL Server 2025 application**:
+Keyword retrieval captures exact terminology, while dense retrieval captures semantic relationships. This project combines both approaches in a single SQL Server 2025 application. It also demonstrates relational database design through document and tag management, foreign keys, views, triggers, search history and audit records.
 
-1. Retrieve lexical candidates using SQL Server native Full-Text Search (FTS).
-2. Encode the query with `BAAI/bge-small-en-v1.5` and retrieve dense candidates using native `VECTOR(384)` and exact cosine distance.
-3. Merge both ranked candidate lists using **weighted RRF**.
-4. Serve the results through FastAPI and an interactive React dashboard.
-
-The system also demonstrates relational database features beyond retrieval: document/tag management, foreign keys, views, triggers, search history, and document audit records.
-
-**Important distinctions:** SQL Server FTS is **not BM25**; the current dense retrieval uses an **exact vector scan**, not an ANN index; and the 30-document demo is separate from the larger FiQA evaluation.
-
-## Features
-
-| Area | Implementation |
+| Feature | Implementation |
 | --- | --- |
-| Lexical search | SQL Server FTS, including `CONTAINSTABLE` / `FREETEXTTABLE` in evaluation workflows |
-| Semantic search | BGE-small-en-v1.5, normalized 384-dimensional embeddings, exact cosine distance |
-| Hybrid search | Configurable weighted Reciprocal Rank Fusion |
-| Document management | Create, read, update, delete, and list documents |
-| Tag management | Add, list, and remove document tags |
-| Database observability | Search history, aggregate statistics, and document audit trail |
-| User interface | React Search, Documents, and Statistics pages |
-| Deployment | Isolated Docker Compose SQL Server demo, initialization script, importer, and verification script |
-| Evaluation | BEIR FiQA DEV/TEST, retrieval metrics and SQL-query latency measurements |
+| Lexical retrieval | Native SQL Server Full-Text Search (FTS) |
+| Dense retrieval | BGE-small-en-v1.5, normalized 384-dimensional vectors, exact cosine distance |
+| Hybrid retrieval | Configurable weighted RRF |
+| Document management | Create, read, update, delete, list and tag management |
+| Observability | Search history, statistics and document audit trail |
+| Interface | React Search, Documents and Statistics pages |
+| Deployment | Docker Compose, pinned SQL Server image, FTS package checksum, initialization and import scripts |
+| Evaluation | Separate BEIR FiQA DEV/TEST benchmark |
 
 ## Architecture
 
 ```text
-                     Browser / React + Vite (:5174)
-                                  |
-                         /search /documents
-                            /statistics
-                                  |
-                         FastAPI (:8002)
-                                  |
-                +-----------------+-----------------+
-                |                                   |
-       Lexical retrieval                    Dense retrieval
-       SQL Server FTS                      BGE-small-en-v1.5
-       chunk text search                   query embedding
-                |                                   |
-         Lexical candidates                  VECTOR(384)
-                |                            exact cosine
-                |                                   |
-                +-----------------+-----------------+
-                                  |
-                             Weighted RRF
-                                  |
-                           Ranked results
-                                  |
-                    SQL Server 2025 (:14336)
-             Documents / Chunks / Tags / Views
-                Search History / Audit Triggers
+Browser / React + Vite (:5174)
+              |
+        Vite proxy
+              |
+       FastAPI (:8002)
+              |
+       +------+------+
+       |             |
+ SQL Server FTS   BGE query embedding
+       |             |
+ Lexical ranks    VECTOR(384)
+                  Exact cosine ranks
+       |             |
+       +------+------+
+              |
+         Weighted RRF
+              |
+         Ranked results
+
+ SQL Server 2025 (:14336)
+ Documents / Chunks / Tags / Users
+ Views / Audit Trigger / Search History
 ```
 
-The demo ports above are **local defaults for the isolated Compose deployment**, not public endpoints. The frontend uses Vite's development proxy; the SQL Server container binds to `127.0.0.1`.
+All demo endpoints bind to loopback. The frontend development proxy forwards search, document and statistics requests to FastAPI. The interactive demo and FiQA evaluation use separate databases.
 
 ## Database design
 
-The main schema is defined in [`database/sqlserver/01_schema.sql`](database/sqlserver/01_schema.sql), with related views, triggers, and FTS setup in the same directory.
-
 | Table | Purpose |
 | --- | --- |
-| `dbo.users` | Optional application user metadata |
-| `dbo.documents` | Document title, source, author, publication year, timestamps |
-| `dbo.document_chunks` | Chunk text and native `VECTOR(384)` embedding |
+| `dbo.users` | Optional user metadata |
+| `dbo.documents` | Document metadata |
+| `dbo.document_chunks` | Chunk content and native `VECTOR(384)` embeddings |
 | `dbo.tags` | Unique tag names |
 | `dbo.document_tags` | Many-to-many document/tag association |
-| `dbo.search_history` | Query type, result count, recorded latency, timestamp |
-| Document audit table | Tracks relevant document changes through database triggers |
+| `dbo.search_history` | Query type, result count, latency and timestamp |
+| `dbo.document_audit` | Document change audit trail |
 
-`document_chunks.document_id` references `documents.document_id` with `ON DELETE CASCADE`. Document tags use a composite primary key. Search-history timestamps and chunk foreign keys have supporting indexes. The deployment applies:
+Four foreign keys were observed: chunk-to-document, document-tag-to-document and document-tag-to-tag use `ON DELETE CASCADE`; search-history-to-user uses `ON DELETE SET NULL`. The document/tag association has a composite primary key. Chunk foreign keys and history timestamps have supporting indexes.
 
-```text
-database/sqlserver/01_schema.sql
-                 02_views.sql
-                 03_triggers.sql
-                 05_fulltext.sql
-```
+Views: `v_document_summary`, `v_search_statistics`. Trigger: `trg_documents_audit` on `documents`. Full-text index: `document_chunks`, enabled with automatic change tracking.
 
-The `04_acceptance_test.sql` script is separate and is **not** run by the automated initializer.
+The initializer applies `database/sqlserver/01_schema.sql`, `02_views.sql`, `03_triggers.sql` and `05_fulltext.sql`. The separate `04_acceptance_test.sql` is not executed by the initializer.
 
 ## Retrieval methods
 
-### 1. Lexical — SQL Server Full-Text Search
+### Lexical search
 
-SQL Server's native FTS indexes document-chunk text. It provides keyword-oriented retrieval without deploying an external search service. **Its relevance score must not be described as BM25.** Full-text index updates may become visible asynchronously.
+Native SQL Server FTS indexes chunk text. Evaluation includes `CONTAINSTABLE` and `FREETEXTTABLE`. SQL Server FTS relevance scores are **not BM25**. Index changes may become visible asynchronously.
 
-### 2. Dense — exact vector search
+### Dense search
 
-The demo uses [`BAAI/bge-small-en-v1.5`](https://huggingface.co/BAAI/bge-small-en-v1.5), producing normalized 384-dimensional embeddings stored in SQL Server's native vector column. Candidate retrieval computes cosine distance using `VECTOR_DISTANCE` and ranks by ascending distance.
+[`BAAI/bge-small-en-v1.5`](https://huggingface.co/BAAI/bge-small-en-v1.5) produces normalized 384-dimensional embeddings. SQL Server `VECTOR_DISTANCE` computes cosine distance; smaller distances rank higher. This is exact retrieval, not HNSW, IVF or another ANN method.
 
-This is an **exact** method; no HNSW, IVF, or other approximate nearest-neighbor index is claimed.
-
-### 3. Hybrid — weighted Reciprocal Rank Fusion
-
-Given lexical and dense rankings, each candidate document receives:
+### Hybrid search
 
 ```text
 RRF(d) = w_lex / (k + rank_lex(d))
        + w_dense / (k + rank_dense(d))
-
-w_lex + w_dense = 1
 ```
 
-A missing candidate contributes zero for that retrieval branch. The demo exposes a lexical-weight control in the Search UI. The FiQA evaluation selected a separate weight on the DEV split; **demo slider defaults and benchmark tuning are not the same experiment**.
+A missing candidate contributes zero for that branch. The UI exposes a lexical-weight control; the complementary dense weight is used in the demo. Benchmark weights were selected separately on DEV.
 
 ## FiQA benchmark
-
-The completed benchmark uses **BEIR FiQA** in a separate SQL Server evaluation database. It is not required to run the 30-document demo.
 
 | Setting | Value |
 | --- | --- |
 | Corpus | 57,638 documents/chunks |
-| Model | `BAAI/bge-small-en-v1.5` |
-| Vector representation | `VECTOR(384)` |
-| Development queries | 500 |
-| Test queries | 648 |
-| Hybrid fusion | Weighted RRF, `k = 60` |
-| Selected DEV weights | Lexical `0.1`, dense `0.9` |
-| Candidate depth | Top 100 per retriever |
+| Model | BAAI/bge-small-en-v1.5 |
+| Representation | VECTOR(384) |
+| DEV queries | 500 |
+| TEST queries | 648 |
+| RRF k | 60 |
+| DEV-selected weights | Lexical 0.1, dense 0.9 |
+| Candidate depth | 100 per retriever |
 
 ### Held-out TEST results
 
-| Method | nDCG@10 ↑ | Recall@10 ↑ | MRR@10 ↑ | SQL p95 latency ↓ |
+| Method | nDCG@10 ↑ | Recall@10 ↑ | MRR@10 ↑ | SQL p95 ↓ |
 | --- | ---: | ---: | ---: | ---: |
-| `CONTAINSTABLE` | 0.0357 | 0.0550 | 0.0398 | 47.0 ms |
-| `FREETEXTTABLE` | 0.2002 | 0.2678 | 0.2399 | 85.2 ms |
-| Dense (exact cosine) | 0.3848 | 0.4396 | 0.4650 | 72.1 ms |
-| **Hybrid (FREETEXT + Dense)** | **0.3926** | **0.4529** | **0.4734** | 157.2 ms |
+| CONTAINSTABLE | 0.0357 | 0.0550 | 0.0398 | 47.0 ms |
+| FREETEXTTABLE | 0.2002 | 0.2678 | 0.2399 | 85.2 ms |
+| Dense | 0.3848 | 0.4396 | 0.4650 | 72.1 ms |
+| Hybrid (FREETEXT + Dense) | **0.3926** | **0.4529** | **0.4734** | 157.2 ms |
 
-Relative to dense retrieval, hybrid improved nDCG@10 by approximately **2.03%**, Recall@10 by **3.03%**, and MRR@10 by **1.81%**. These are **small observed improvements**, not evidence of a statistically significant gain: a previously examined bootstrap confidence interval for the difference crossed zero.
+Hybrid shows observed relative gains of approximately 2.03% nDCG@10, 3.03% Recall@10 and 1.81% MRR@10 over dense retrieval, at higher SQL latency. These modest gains do not establish statistical significance. SQL timings exclude embedding inference and API/client overhead; hybrid timing combines component SQL retrieval timings, not end-to-end HTTP latency.
 
-**Latency scope:** these p95 values measure the retrieval-side SQL timings used in the experiment. They **exclude query embedding generation and other API/client overhead**; hybrid timing combines the component retrieval timings and is not a measured end-to-end HTTP p95. The experiment does not establish production-scale throughput or ANN performance.
+Benchmark scripts include `scripts/sqlserver/benchmark_fiqa_full.py` and `benchmark_fiqa_pilot.py`. The dataset and generated outputs are excluded from Git. Reproduction requires the separate FiQA database and dataset; the benchmark is not required for the live demo.
 
-Benchmark code is available under [`scripts/sqlserver/`](scripts/sqlserver/), including `benchmark_fiqa_full.py` and `benchmark_fiqa_pilot.py`. The local FiQA dataset and generated benchmark output are excluded from Git; reproducing the benchmark requires obtaining the dataset and provisioning the separate evaluation database.
-
-## Quick start: SQL Server demo
+## Quick start
 
 ### Prerequisites
 
-- Docker Desktop / Docker Engine with `linux/amd64` support and sufficient RAM for SQL Server 2025.
-- Python **3.12 or 3.13**, plus Microsoft **ODBC Driver 18 for SQL Server** installed on the host. Installing `pyodbc` alone is not sufficient.
-- Node.js and npm (use a version supported by the repository's Vite installation).
-- A compatible SQL Server 2025 FTS package named `mssql-server-fts.deb`, obtained separately through an authorized source. **This file is not distributed in the repository.**
-- Internet access on the first run to download Python packages and the embedding model.
+- Docker with linux/amd64 support and sufficient memory; Apple Silicon uses emulation.
+- Python 3.12 or 3.13 and host Microsoft ODBC Driver 18 for SQL Server.
+- Node.js/npm compatible with the repository's Vite version.
+- Internet access for dependencies, the FTS package and embedding model.
+- A strong SQL Server SA password for the isolated demo.
 
-> **Apple Silicon:** the SQL Server container is configured as `linux/amd64` and runs under emulation. Performance may differ from a native x86-64 machine.
->
-> **Safety:** use the dedicated demo container on **port 14336**. Do **not** reset or delete other SQL Server containers or volumes, especially any separate FiQA benchmark database.
+Use only the dedicated demo on port 14336. Never reset the separate FiQA database or unrelated Docker volumes.
 
-### 1. Clone the SQL Server branch
+### 1. Clone
 
 ```bash
-git clone https://github.com/ravan-chuang/hybrid-vector-retrieval.git
+git clone --branch feature/sqlserver-migration https://github.com/ravan-chuang/hybrid-vector-retrieval.git
 cd hybrid-vector-retrieval
-git switch feature/sqlserver-migration
 ```
 
-If you already have the repository, use its existing directory instead.
-
-### 2. Obtain the FTS package and build the image
-
-Place the compatible FTS installation package at:
-
-```text
-deployment/sqlserver-fts/mssql-server-fts.deb
-```
-
-Build the local image:
+### 2. Download and build FTS image
 
 ```bash
+bash deployment/sqlserver-fts/download_fts.sh
 docker build --platform linux/amd64 \
-  -t hybrid-sqlserver2025-fts:test \
-  deployment/sqlserver-fts
+  -t hybrid-sqlserver2025-fts:test deployment/sqlserver-fts
 ```
 
-The Dockerfile depends on the externally supplied package and its compatibility with the SQL Server base image. This is **not** a fully self-contained public installer.
+The downloader validates the pinned package SHA-256 and skips a valid existing package. The Dockerfile independently checks the checksum before extraction. The binary is excluded from Git.
 
-### 3. Set the SQL Server password
+### 3. Configure credentials
 
-In **zsh**, enter the password without echoing it:
+In zsh:
 
 ```bash
 read -s 'MSSQL_PASSWORD?SQL Server SA password: '
@@ -216,19 +167,16 @@ echo
 export MSSQL_PASSWORD
 ```
 
-Use the password for the dedicated demo instance. Environment variables are scoped to the current terminal session; repeat this step in new shells that connect to the database. Do not commit passwords or a populated `.env` file.
+In Bash, use `read -rs -p 'SQL Server SA password: ' MSSQL_PASSWORD; echo; export MSSQL_PASSWORD`. Repeat in each terminal requiring database access. Do not commit credentials.
 
-### 4. Start the isolated SQL Server container
-
-From the repository root:
+### 4. Start SQL Server
 
 ```bash
 docker compose -f deployment/sqlserver-demo/compose.yaml up -d --no-build
-
-docker ps --filter 'name=hybrid-sqlserver2025-demo-compose'
+docker ps --filter name=hybrid-sqlserver2025-demo-compose
 ```
 
-The Compose service maps `127.0.0.1:14336` to SQL Server port `1433` and uses a dedicated persistent volume. Allow time for SQL Server to finish starting before initialization.
+The named volume preserves demo data. Wait until SQL Server accepts connections.
 
 ### 5. Install Python dependencies
 
@@ -238,25 +186,16 @@ source .venv-sqlserver/bin/activate
 python -m pip install -r requirements-sqlserver.txt
 ```
 
-Make sure **ODBC Driver 18** is available to `pyodbc` on the host.
-
-### 6. Initialize the database (fresh instance only)
-
-First inspect the target and SQL scripts without writing anything:
+### 6. Initialize a fresh database only
 
 ```bash
 python deployment/sqlserver-demo/setup.py
-```
-
-On a **new** demo instance, apply the schema:
-
-```bash
 python deployment/sqlserver-demo/setup.py --apply
 ```
 
-This script is explicitly targeted at `127.0.0.1,14336` and database `HybridRetrieval`. It **refuses to modify an existing target database**. Do not use it as an upgrade or migration script.
+The first command is a dry run. The initializer targets `127.0.0.1,14336`, database `HybridRetrieval`, and refuses an existing target database. It is not an upgrade script.
 
-### 7. Import the 30-document BGE corpus
+### 7. Import the demo corpus
 
 ```bash
 MSSQL_SERVER='127.0.0.1,14336' \
@@ -264,117 +203,129 @@ EMBEDDING_MODEL='BAAI/bge-small-en-v1.5' \
 python scripts/sqlserver/import_demo_documents.py
 ```
 
-For an empty demo database, the expected output includes:
-
-```text
-Inserted: 30
-Skipped: 0
-DEMO IMPORT: PASS
-```
-
-The importer writes to the database and skips existing demo records based on source/title. Use it only with the intended demo database. The model used for **query embeddings must match** the model used for document embeddings.
+Expected on a fresh database: 30 inserted, 0 skipped. The importer skips existing source/title pairs. Query and document embedding models must match.
 
 ### 8. Start FastAPI
 
-Keep this terminal running, with the virtual environment active and `MSSQL_PASSWORD` exported:
+Keep the virtual environment active and password exported:
 
 ```bash
 MSSQL_SERVER='127.0.0.1,14336' \
 MSSQL_DATABASE='HybridRetrieval' \
 EMBEDDING_MODEL='BAAI/bge-small-en-v1.5' \
-python -m uvicorn backend.api.sqlserver_main:app \
-  --host 127.0.0.1 --port 8002
+python -m uvicorn backend.api.sqlserver_main:app --host 127.0.0.1 --port 8002
 ```
 
-API documentation: `http://127.0.0.1:8002/docs`.
+OpenAPI: `http://127.0.0.1:8002/docs`.
 
 ### 9. Start React in a second terminal
 
 ```bash
 cd frontend
-cp .env.sqlserver.example .env.sqlserver
-npm install
-
+[ -f .env.sqlserver ] || cp .env.sqlserver.example .env.sqlserver
+npm ci
 VITE_SQLSERVER_PROXY_TARGET='http://127.0.0.1:8002' \
-npm run dev -- \
-  --mode sqlserver \
-  --host 127.0.0.1 \
-  --port 5174 \
-  --strictPort
+npm run dev -- --mode sqlserver --host 127.0.0.1 --port 5174 --strictPort
 ```
 
-Open **`http://127.0.0.1:5174`**. The dashboard provides **Search**, **Documents**, and **Statistics** tabs. The proxy forwards `/search`, `/documents`, and `/statistics` to FastAPI at port 8002.
+If a lockfile is unavailable, use `npm install` instead. Open `http://127.0.0.1:5174`. Keep the backend and frontend running.
 
-> If you already have a working `frontend/.env.sqlserver`, do not overwrite it unnecessarily. The example file contains only non-secret configuration.
+### 10. Verify
 
-### 10. Verify the demo
-
-In a terminal with the Python environment and `MSSQL_PASSWORD` configured, from the repository root:
+In a third terminal, return to the repository root, activate the virtual environment and export `MSSQL_PASSWORD` as above.
 
 ```bash
 python deployment/sqlserver-demo/verify.py
 ```
 
-The verification script checks SQL Server 2025 + FTS, 30 documents, 30 chunks, 30 embeddings, the full-text index, all three search endpoints, and all three statistics endpoints.
+Expected: `11 PASS / 0 FAIL`. This verifier expects exactly 30 documents, chunks and embeddings. Additional documents may cause count checks to fail even when the system works.
 
-Previously observed on the developer's clean local demo:
+### Stop safely
 
-```text
-RESULT: 11 PASS / 0 FAIL
-SQL SERVER DEMO: PASS
-```
-
-**Important:** the verifier expects **exactly 30** documents/chunks/embeddings. If you add documents in the UI, those count checks may fail even if the application is functioning correctly. Run it against the original clean demo dataset or adjust the verification approach for a modified database. Search tests can create search-history entries.
-
-### Stop services safely
-
-Stop FastAPI and Vite with `Ctrl+C`. Stop the SQL Server container with:
+Stop Vite and FastAPI with Ctrl+C. To stop SQL Server while preserving its named volume:
 
 ```bash
 docker compose -f deployment/sqlserver-demo/compose.yaml down
 ```
 
-This preserves the named database volume. **Do not use `down -v` unless you intentionally want to delete the demo data.**
+Do not use `down -v` unless intentionally deleting demo data.
 
 ## API reference
 
-FastAPI's OpenAPI documentation at `/docs` is the source of truth for request/response schemas.
+The running OpenAPI documentation is authoritative for request and response schemas.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| `POST` | `/search/lexical` | Full-text search |
-| `POST` | `/search/vector` | Exact dense retrieval |
-| `POST` | `/search/hybrid` | Weighted RRF hybrid search |
-| `GET` / `POST` | `/documents` | List / create documents |
-| `GET` / `PUT` / `DELETE` | `/documents/{document_id}` | Read / update / delete document |
-| `GET` / `POST` | `/documents/{document_id}/tags` | List / add tags |
-| `DELETE` | `/documents/{document_id}/tags/{tag_id}` | Remove a tag |
-| `GET` | `/statistics/overview` | Overview statistics |
-| `GET` | `/statistics/history` | Search history |
-| `GET` | `/statistics/audit` | Audit events |
-
-Example hybrid request (with the API running):
+| POST | `/search/lexical` | FTS |
+| POST | `/search/vector` | Exact dense retrieval |
+| POST | `/search/hybrid` | Weighted RRF |
+| GET / POST | `/documents` | List/create documents |
+| GET / PUT / DELETE | `/documents/{document_id}` | Read/update/delete |
+| GET / POST | `/documents/{document_id}/tags` | List/add tags |
+| DELETE | `/documents/{document_id}/tags/{tag_id}` | Remove tag |
+| GET | `/statistics/overview` | Overview |
+| GET | `/statistics/history` | Search history |
+| GET | `/statistics/audit` | Audit events |
 
 ```bash
 curl -sS -X POST 'http://127.0.0.1:8002/search/hybrid' \
   -H 'Content-Type: application/json' \
-  -d '{
-    "query": "machine learning",
-    "corpus": "application",
-    "lexical_backend": "postgresql_fts",
-    "top_k": 5,
-    "candidate_k": 20,
-    "rrf_k": 60,
-    "lexical_weight": 0.5,
-    "dense_weight": 0.5
-  }'
+  -d '{"query":"machine learning","corpus":"application","lexical_backend":"postgresql_fts","top_k":5,"candidate_k":20,"rrf_k":60,"lexical_weight":0.5,"dense_weight":0.5}'
 ```
 
-**Legacy naming:** the SQL Server API still accepts `lexical_backend="postgresql_fts"` for compatibility. In this branch, it routes to **SQL Server FTS**, not PostgreSQL. The field name is a compatibility detail, not a statement about the underlying database.
+The legacy `postgresql_fts` enum routes to SQL Server FTS in this branch. It does not indicate PostgreSQL is running.
 
 ## Testing and verification
 
-### Frontend checks
+### Recorded local results — December 6, 2026
+
+| Suite | Passed | Failed |
+| --- | ---: | ---: |
+| Deployment verification | 11 | 0 |
+| CRUD E2E | 22 | 0 |
+| SQL data integrity | 6 | 0 |
+| Audit and search history | 9 | 0 |
+| Embedding consistency | 11 | 0 |
+| Frontend tests | 3 | 0 |
+| Release candidate smoke test | 3 | 0 |
+| **Total** | **65** | **0** |
+
+Repeated regression runs are not counted again. These are executed checks, not independent test cases or source-code coverage. SQL integrity, audit/history and RC smoke checks were performed with ad hoc scripts. The RC smoke test verified connectivity, engine version and FTS installation, not the full application on the new image.
+
+### Repeatable scripts
+
+With the original 30-document demo, backend, frontend proxy and credentials configured:
+
+```bash
+python deployment/sqlserver-demo/verify.py
+python deployment/sqlserver-demo/verify_crud.py
+python deployment/sqlserver-demo/verify_embedding.py
+python deployment/sqlserver-demo/verify.py
+```
+
+CRUD and embedding tests create, update and delete temporary documents. They retain audit/history entries. Run only on the dedicated demo with no concurrent edits. Inspect failures before retrying; interrupted requests may leave temporary records.
+
+### Database observations
+
+- Original document IDs preserved; 30 documents and 30 chunks remained.
+- Zero orphan chunks and missing embeddings.
+- Audit events recorded INSERT, UPDATE and DELETE in order.
+- 14 token-matched search-history entries: 8 keyword, 3 vector and 3 hybrid.
+- FTS polling observed new content after approximately four seconds in the tested insert/update cases; this is not a general indexing SLA.
+
+### Embedding update observation
+
+| Metric | Value |
+| --- | ---: |
+| Dimensions before/after | 384 / 384 |
+| Original L2 norm | 1.00000005 |
+| Updated L2 norm | 0.99999999 |
+| Cosine similarity | 0.45728484 |
+| L2 difference | 1.04183990 |
+
+Stored vectors changed after the tested content update, remained finite and normalized, and the temporary chunks were removed. This does not establish model accuracy for every input.
+
+### Frontend
 
 ```bash
 cd frontend
@@ -383,62 +334,56 @@ npm run lint
 npm run build -- --mode sqlserver
 ```
 
-Most recently observed locally (December 2026): **3/3 tests passed**, **0 lint warnings/errors**, and a successful production build. These checks do not replace browser-level end-to-end testing.
+Observed: 3/3 tests, zero lint warnings/errors, successful build. API-proxy E2E checks are not automated browser interaction tests.
 
-### Backend and database checks
+## Deployment reproducibility
 
-The dedicated verifier is:
+| Component | Validated value |
+| --- | --- |
+| SQL Server engine | 17.0.5065.9 (RTM-CU11), Developer |
+| FTS package | 17.0.5065.9-3, amd64 |
+| Platform | linux/amd64 |
+| SQL Server base digest | `sha256:05644dad1266ca3d445d1e8f6d2ebb9a6a03df9a39376e0f7b48917356dca9d9` |
+| FTS SHA-256 | `ae31f20bb1f868f3096b2b60d60f8562b5e31b208815d65e27829cf9282b7360` |
 
-```bash
-python deployment/sqlserver-demo/verify.py
-```
+The [Microsoft package directory](https://packages.microsoft.com/ubuntu/24.04/mssql-server-2025/pool/main/m/mssql-server-fts/) listed the exact package version. The download script verified the existing local binary; the remote download path has not yet been exercised from an empty directory. The multi-stage Dockerfile extracts FTS files and copies them into the digest-pinned SQL Server image. This is a custom academic demo image, not a claim of vendor-supported production packaging.
 
-Additional test scripts under `scripts/sqlserver/` cover retrieval and document behavior. **Review them before running:** some create, modify, or delete records. Use a disposable database for destructive tests.
-
-Recommended manual acceptance flow: create a document, check lexical/vector/hybrid retrieval, update its content, verify FTS visibility after indexing, inspect search history and audit events, then delete it and confirm it no longer appears. This broader flow should not be marked complete solely because the 11-check smoke test passed.
+The release candidate built successfully with partial cache reuse and started in a separate container on port 14337. SQL Server reported the expected version and `IsFullTextInstalled = 1`. The temporary container was removed; the original demo on 14336 remained operational. The Ubuntu extractor tag is mutable. Independent installation on another computer remains unverified.
 
 ## Repository layout
 
 ```text
-backend/api/                      FastAPI application, routers, services
+backend/api/                      FastAPI application
 database/sqlserver/              Schema, views, triggers, FTS, acceptance SQL
-database/sqlserver/fiqa/         FiQA-specific SQL definitions
-deployment/sqlserver-demo/       Isolated Compose demo, setup, verifier, guide
-deployment/sqlserver-fts/        Custom FTS-enabled SQL Server image definition
-examples/sqlserver/             Version-controlled 30-document demo corpus
+database/sqlserver/fiqa/         FiQA-specific SQL
+deployment/sqlserver-demo/       Compose, setup, verification scripts, guide
+deployment/sqlserver-fts/        Dockerfile, download_fts.sh, SHA256SUMS
+examples/sqlserver/              Demo corpus
 frontend/                       React/Vite UI and tests
-scripts/sqlserver/              Import, deployment, testing, FiQA evaluation
-docs/                           Additional setup documentation
-requirements-sqlserver.txt      Python dependencies for SQL Server integration
+scripts/sqlserver/              Import, testing and benchmark scripts
+docs/                           Additional documentation
+requirements-sqlserver.txt      Python dependencies
 ```
 
-For a more detailed operational walkthrough, see [`deployment/sqlserver-demo/README.md`](deployment/sqlserver-demo/README.md).
+See [the deployment guide](deployment/sqlserver-demo/README.md) for additional operational details. This root README documents the updated FTS acquisition procedure.
 
-## Limitations
+## Limitations and future work
 
-1. **No claim of statistical significance.** FiQA hybrid gains over dense are modest, and the inspected confidence interval crossed zero.
-2. **FTS is not BM25.** SQL Server's native FTS ranking should not be equated with BM25.
-3. **Exact vector search, not ANN.** Large-scale indexing, throughput, and ANN comparisons remain future work.
-4. **SQL-only latency scope.** Benchmark p95 values do not represent full request latency or embedding inference time.
-5. **FTS update lag.** Full-text index updates may not be immediately searchable.
-6. **External FTS binary dependency.** The custom Docker image requires a compatible `.deb` that is not checked into Git.
-7. **Limited portability evidence.** A fresh local Docker volume was validated, but installation on an independent machine has not been demonstrated.
-8. **Development-only security configuration.** Local SA access, trusted server certificates, and development ports are not a production security model.
-9. **Small interactive corpus.** The live demo has 30 sample documents; FiQA evaluation uses a separate database and workflow.
-10. **Incomplete end-to-end acceptance coverage.** Unit tests and smoke checks do not prove every browser-to-database lifecycle scenario.
+- FiQA improvements are descriptive; statistical significance is not established.
+- Native FTS is not BM25; dense retrieval is exact rather than ANN.
+- Benchmark latency is SQL-side, not end-to-end HTTP latency.
+- FTS updates are asynchronous; polling is required for consistency checks.
+- The live demo is small and separate from the FiQA evaluation.
+- The FTS binary is an external dependency. Full cross-machine deployment, uncached rebuild and fresh remote package download remain unverified.
+- Local SA access and trusted certificates are development settings, not production security controls.
+- Comprehensive concurrency, throughput, failure recovery, browser automation and security tests remain future work.
 
-## Future work
-
-- Add reproducible cross-machine deployment with a documented FTS package acquisition/build process.
-- Automate full document lifecycle and FTS consistency acceptance tests.
-- Benchmark true end-to-end latency, concurrency, and throughput under controlled conditions.
-- Explore approximate nearest-neighbor indexing and compare recall/latency trade-offs.
-- Improve application security (least-privilege accounts, credential management, TLS validation).
-- Study query-dependent fusion and stronger lexical baselines with statistically supported comparisons.
+Future directions include ANN recall/latency comparisons, stronger lexical baselines, query-dependent fusion, end-to-end latency measurements, least-privilege access and automated clean-machine deployment.
 
 ## License and acknowledgments
 
-See the repository's existing license and attribution files, where present. This README does not grant a new license. SQL Server, BGE, FastAPI, React, Vite, and BEIR/FiQA are third-party projects or technologies subject to their respective terms.
+See existing repository license and attribution files, where present. This README grants no new license. SQL Server, BGE, FastAPI, React, Vite and BEIR/FiQA are third-party technologies subject to their respective terms.
 
-**Repository:** [ravan-chuang/hybrid-vector-retrieval](https://github.com/ravan-chuang/hybrid-vector-retrieval)  
+**Repository:** [ravan-chuang/hybrid-vector-retrieval](https://github.com/ravan-chuang/hybrid-vector-retrieval)
+
 **SQL Server branch:** [`feature/sqlserver-migration`](https://github.com/ravan-chuang/hybrid-vector-retrieval/tree/feature/sqlserver-migration)
